@@ -1,0 +1,786 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Ball-Heatmap · SVP 1. Damen</title>
+<meta name="theme-color" content="#3f4a9e">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="SVP Heatmap">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-180.png">
+<link rel="manifest" href="manifest.webmanifest">
+<style>
+  :root {
+    --bg: #f7f6f3; --panel: #ffffff; --ink: #1f1e1c; --ink2: #5c5a55; --muted: #8a8780;
+    --line: #e3e1dc; --court: #efe9df; --courtLine: #3b3a37; --accent: #3f4a9e; --danger: #b3261e;
+    --brand: #3f4a9e; --brandDark: #2f3880; --gold: #e3b23c; --goldLight: #f6e08a; --brandInk: #3f4a9e;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #1a1a19; --panel: #242422; --ink: #f2f1ee; --ink2: #b5b3ad; --muted: #8a8780;
+      --line: #383835; --court: #2b2a27; --courtLine: #d8d6d0; --accent: #9aa2ee; --danger: #ef6b62; --brandInk: #b4baf2;
+    }
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  html { touch-action: manipulation; -webkit-text-size-adjust: 100%; }
+  button, canvas, .key, header, .toolbar { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+  body {
+    font: 14px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+    background: var(--bg); color: var(--ink);
+    display: flex; flex-direction: column;
+  }
+  header {
+    display: flex; align-items: center; gap: 12px;
+    padding: max(8px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) 8px max(16px, env(safe-area-inset-left));
+    background: var(--brand); color: #fff; border-bottom: 4px solid var(--gold);
+  }
+  .logo { height: 46px; width: auto; background: #fff; border-radius: 8px; padding: 3px; display: block; }
+  h1 { font-size: 19px; margin: 0; font-weight: 700; letter-spacing: .01em; }
+  .sub { color: var(--goldLight); font-size: 13px; font-weight: 600; }
+  .toolbar {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
+    padding: 8px max(16px, env(safe-area-inset-right)) 8px max(16px, env(safe-area-inset-left));
+    background: var(--panel); border-bottom: 1px solid var(--line);
+  }
+  .toolbar input[type=checkbox] { accent-color: var(--accent); width: 17px; height: 17px; }
+  button.primary { background: var(--brand); border-color: var(--brand); color: #fff; }
+  button.primary:hover { background: var(--brandDark); }
+  .controls label { display: flex; align-items: center; gap: 6px; color: var(--ink2); }
+  select, button {
+    font: inherit; color: var(--ink); background: var(--bg);
+    border: 1px solid var(--line); border-radius: 7px; padding: 5px 10px; cursor: pointer;
+  }
+  button:hover, select:hover { border-color: var(--muted); }
+  button.danger { color: var(--danger); }
+  .sep { width: 1px; height: 22px; background: var(--line); }
+  main { flex: 1; display: grid; grid-template-columns: 1fr 330px; min-height: 0; }
+  .courtWrap { position: relative; min-height: 420px; }
+  canvas { position: absolute; inset: 0; width: 100%; height: 100%; cursor: crosshair; touch-action: none; }
+  .chip { display: inline-flex; align-items: center; gap: 7px; touch-action: none; cursor: grab; font-weight: 600; color: var(--brandInk); }
+  .chip:disabled { opacity: .45; cursor: default; }
+  .pIcon { width: 18px; height: 18px; border-radius: 50%; background: var(--brand); box-shadow: 0 0 0 2px var(--gold); position: relative; overflow: hidden; }
+  .pIcon::before { content: ""; position: absolute; left: 6px; top: 3px; width: 6px; height: 6px; border-radius: 50%; background: #fff; }
+  .pIcon::after { content: ""; position: absolute; left: 4px; top: 10px; width: 10px; height: 8px; border-radius: 5px 5px 0 0; background: #fff; }
+  #tip {
+    position: absolute; pointer-events: none; display: none;
+    background: var(--panel); color: var(--ink); border: 1px solid var(--line);
+    border-radius: 8px; padding: 6px 9px; font-size: 13px; white-space: nowrap;
+    box-shadow: 0 4px 14px rgba(0,0,0,.12);
+  }
+  #tip .muted { color: var(--ink2); }
+  aside {
+    border-left: 1px solid var(--line); background: var(--panel);
+    padding: 14px 14px max(14px, env(safe-area-inset-bottom)); overflow-y: auto; display: flex; flex-direction: column; gap: 14px;
+  }
+  .card h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--brandInk); margin: 0 0 8px; font-weight: 600; }
+  .step { font-size: 15px; font-weight: 600; margin-bottom: 10px; }
+  .step.pending { color: var(--accent); }
+  .keys { display: grid; grid-template-columns: repeat(3, 52px); gap: 6px; }
+  .keys.sub { grid-template-columns: repeat(2, 52px); }
+  .key {
+    height: 52px; border: 1px solid var(--line); border-radius: 9px; text-align: center; padding: 0;
+    background: var(--bg); color: var(--ink); font: 600 19px -apple-system, system-ui, sans-serif;
+    cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent;
+    transition: background .12s, border-color .12s, transform .06s;
+  }
+  .key:hover:not(:disabled) { border-color: var(--muted); }
+  .key:active:not(:disabled) { transform: scale(.95); }
+  .key.on { border-color: var(--accent); box-shadow: inset 0 0 0 2px var(--accent); color: var(--accent); }
+  .key:disabled { opacity: .4; cursor: default; }
+  .keys.sub.ready .key { border-color: var(--accent); color: var(--accent); }
+  .pads { display: flex; gap: 16px; align-items: flex-start; flex-wrap: wrap; }
+  .padLbl { font-size: 11.5px; color: var(--muted); margin-bottom: 5px; }
+  .wide { grid-column: 1 / -1; height: 40px; font-size: 14px; }
+  .codeRow { display: flex; gap: 6px; margin-bottom: 4px; }
+  .codeRow input {
+    flex: 1; min-width: 0; font: 600 18px -apple-system, system-ui, sans-serif; letter-spacing: .04em;
+    padding: 8px 10px; border: 1px solid var(--line); border-radius: 9px; background: var(--bg); color: var(--ink);
+    text-transform: uppercase;
+  }
+  .codeRow input::placeholder { text-transform: none; letter-spacing: 0; font-weight: 400; color: var(--muted); }
+  .codeRow input:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 30%, transparent); }
+  .codeRow button { padding: 0 14px; border-radius: 9px; font-weight: 600; }
+  .codeErr { color: var(--danger); font-size: 12.5px; min-height: 17px; margin-bottom: 8px; }
+  .divider { height: 1px; background: var(--line); margin: 6px 0 12px; }
+  .hint { color: var(--ink2); font-size: 12.5px; margin: 10px 0 0; }
+  .hint kbd {
+    font: 11.5px ui-monospace, Menlo, monospace; border: 1px solid var(--line);
+    border-bottom-width: 2px; border-radius: 4px; padding: 0 4px; background: var(--bg); color: var(--ink);
+  }
+  .big { font-size: 30px; font-weight: 650; font-variant-numeric: tabular-nums; }
+  .legend { margin-top: 8px; }
+  .legend .bar { height: 10px; border-radius: 4px; }
+  .legend .lbl { display: flex; justify-content: space-between; color: var(--ink2); font-size: 12px; margin-top: 3px; }
+  table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+  th, td { text-align: left; padding: 4px 4px; border-bottom: 1px solid var(--line); }
+  th { color: var(--muted); font-weight: 500; font-size: 12px; }
+  td.num, th.num { text-align: right; }
+  td .zbar { display: inline-block; height: 8px; border-radius: 0 4px 4px 0; background: var(--ink2); opacity: .55; vertical-align: middle; }
+  ol#recent { list-style: none; padding: 0; margin: 0; font-variant-numeric: tabular-nums; }
+  ol#recent li { padding: 3px 0; border-bottom: 1px solid var(--line); color: var(--ink2); font-size: 13px; }
+  ol#recent li b { color: var(--ink); font-weight: 600; }
+  .empty { color: var(--muted); font-size: 13px; }
+  @media (max-width: 860px) { main { grid-template-columns: 1fr; } aside { border-left: 0; border-top: 1px solid var(--line); } .courtWrap { min-height: 0; height: min(50vh, 100vw); } }
+</style>
+</head>
+<body>
+<header>
+  <img class="logo" src="logo.png" alt="SV Pädagogik Schönebeck">
+  <div>
+    <h1>Ball-Heatmap</h1>
+    <div class="sub">1. Damen · SV Pädagogik Schönebeck</div>
+  </div>
+</header>
+<div class="toolbar controls">
+    <label>Eingabe für <select id="satzSel"></select></label>
+    <label>Anzeige <select id="viewSel"></select></label>
+    <span class="sep"></span>
+    <label><input type="checkbox" id="showDots"> Punkte</label>
+    <button id="rotBtn" title="Feld um 90° drehen">Feld drehen ↻</button>
+    <span class="sep"></span>
+    <button id="playerBtn" class="chip" title="Antippen oder ins Feld ziehen"><span class="pIcon"></span>Spielerin</button>
+    <button id="playersClear" title="Alle Spielerinnen-Symbole entfernen" aria-label="Alle Spielerinnen entfernen">✕</button>
+    <span class="sep"></span>
+    <button id="undoBtn" title="Letzten Eintrag löschen (⌫)">Rückgängig</button>
+    <button id="exportBtn">Export CSV</button>
+    <button id="importBtn">Import CSV</button>
+    <input type="file" id="fileIn" accept=".csv,text/csv" hidden>
+    <button id="resetBtn" class="danger">Alles löschen</button>
+</div>
+
+<main>
+  <section class="courtWrap" id="wrap">
+    <canvas id="court"></canvas>
+    <div id="tip"></div>
+  </section>
+
+  <aside>
+    <div class="card">
+      <h2>Eingabe</h2>
+      <form class="codeRow" id="codeForm" autocomplete="off">
+        <input id="codeIn" type="text" inputmode="text" placeholder="Code, z. B. 5A" aria-label="Code eingeben" spellcheck="false">
+        <button type="submit" class="primary">Eintragen</button>
+      </form>
+      <div class="codeErr" id="codeErr"></div>
+      <div class="divider"></div>
+      <div class="step" id="stepText">1 · Zone wählen (1–9)</div>
+      <div class="pads">
+        <div>
+          <div class="padLbl">Zone · Netz oben</div>
+          <div class="keys" id="keyGrid"></div>
+        </div>
+        <div>
+          <div class="padLbl">Unterfeld</div>
+          <div class="keys sub" id="subGrid"></div>
+        </div>
+      </div>
+      <p class="hint">
+        <b>Antippen/Klicken:</b> erst Zone, dann Buchstabe.<br>
+        <b>Code-Feld:</b> z. B. <kbd>5A</kbd> + <kbd>↵</kbd>, mehrere mit Leerzeichen (<kbd>5A 3B 1D</kbd>), nur Ziffer = Zonenmitte.<br>
+        <b>Tastatur ohne Feld:</b> <kbd>5</kbd> dann <kbd>A</kbd>, <kbd>Leertaste</kbd> = Zonenmitte,
+        <kbd>Esc</kbd> abbrechen, <kbd>⌫</kbd> letzten Eintrag löschen.<br>
+        Klick ins Spielfeld setzt einen exakten Punkt.<br>
+        <b>Spielerin:</b> Knopf antippen oder ins Feld ziehen, Symbol verschieben per Ziehen, zum Entfernen aus dem Feld ziehen.
+      </p>
+    </div>
+
+    <div class="card">
+      <h2>Bälle in der Anzeige</h2>
+      <div class="big" id="total">0</div>
+      <div class="legend">
+        <div class="bar" id="legendBar"></div>
+        <div class="lbl"><span>keine Bälle</span><span>6+ Bälle</span></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Verteilung nach Zonen</h2>
+      <table>
+        <thead><tr><th>Zone</th><th></th><th class="num">Bälle</th><th class="num">Anteil</th><th class="num">meist</th></tr></thead>
+        <tbody id="zoneBody"></tbody>
+      </table>
+    </div>
+
+    <div class="card">
+      <h2>Letzte Eingaben</h2>
+      <ol id="recent"></ol>
+    </div>
+  </aside>
+</main>
+
+<script>
+(() => {
+  'use strict';
+  // ---------- Konstanten ----------
+  const N = 9;                 // Feldgröße 9 × 9 m
+  const RES = 90;              // Heatmap-Raster (10 cm)
+  const CELL = N / RES;
+  const SIGMA = 0.7;           // Glättung in Metern
+  const RED_AT = 6;            // ab so vielen Bällen an einer Stelle ist es voll rot (0 Bälle = grün)
+  const STORE = 'svp-ball-heatmap-v1';
+  // Zonen in Feldkoordinaten: Zeile 0 = am Netz, Spalte 0 = links (Blick von der Grundlinie zum Netz)
+  const ZONE_GRID = [[4, 3, 2], [7, 8, 9], [5, 6, 1]];
+  const ZONE_POS = {};
+  ZONE_GRID.forEach((row, r) => row.forEach((z, c) => { ZONE_POS[z] = [c, r]; }));
+  // Unterfelder: [rechts?, Richtung Grundlinie?]  A rechts unten, B rechts oben, C links oben, D links unten
+  const SUB_OFF = { A: [1, 1], B: [1, 0], C: [0, 0], D: [0, 1] };
+  const SUBS = ['A', 'B', 'C', 'D'];
+  const RAMP_LIGHT = ['#5bb46a','#a2cc58','#e8d84c','#f5b041','#ef7d31','#e04b25','#b81c1c'].map(hex);  // Grün (0) → Gelb → Rot (6+), ca. eine Stufe pro Ball
+  const RAMP_DARK  = RAMP_LIGHT;
+
+  // ---------- Zustand ----------
+  let st = { pts: [], satz: 1, view: 'all', rot: 0, showDots: false, players: [] };
+  try { const s = JSON.parse(localStorage.getItem(STORE)); if (s && Array.isArray(s.pts)) st = Object.assign(st, s); } catch (e) {}
+  if (!Array.isArray(st.players)) st.players = [];
+  let pending = null;          // gewählte Zone (1–9), wartet auf Unterfeld
+  let hover = null;            // {x, y} in Feldkoordinaten
+  let drag = null;             // Spielerin wird gezogen: {i (−1 = neu vom Knopf), x, y, inside, moved}
+  let suppressClick = false;   // nach dem Ziehen keinen Ball eintragen
+  const P_R = 17;              // Radius Spielerinnen-Symbol in px
+  let disp = new Float32Array(RES * RES), from = disp.slice(), target = disp.slice();
+  let animStart = 0, animating = false, pulse = null, maxCount = 0;
+  const ANIM_MS = 380, PULSE_MS = 900;
+
+  // ---------- DOM ----------
+  const $ = id => document.getElementById(id);
+  const canvas = $('court'), ctx = canvas.getContext('2d'), wrap = $('wrap'), tip = $('tip');
+  const dark = matchMedia('(prefers-color-scheme: dark)');
+
+  function save() { try { localStorage.setItem(STORE, JSON.stringify(st)); } catch (e) {} }
+  function css(name) { return getComputedStyle(document.documentElement).getPropertyValue(name).trim(); }
+  function hex(h) { const n = parseInt(h.slice(1), 16); return [n >> 16 & 255, n >> 8 & 255, n & 255]; }
+  function ramp() { return dark.matches ? RAMP_DARK : RAMP_LIGHT; }
+  function heat(v) {
+    v = Math.min(1, Math.max(0, v || 0));   // Schutz vor Werten außerhalb 0–1
+    const R = ramp(), p = v * (R.length - 1), i = Math.min(R.length - 2, Math.floor(p)), f = p - i;
+    return [0,1,2].map(k => Math.round(R[i][k] + (R[i+1][k] - R[i][k]) * f));
+  }
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+
+  // ---------- Koordinaten ----------
+  // Feldkoordinaten: x = 0..9 von links nach rechts (Blick zum Netz), y = 0 am Netz, 9 an der Grundlinie
+  function toScreen(x, y) {
+    switch (st.rot) {
+      case 1: return [N - y, x];       // Netz rechts
+      case 2: return [N - x, N - y];   // Netz unten
+      case 3: return [y, N - x];       // Netz links
+      default: return [x, y];          // Netz oben
+    }
+  }
+  function fromScreen(sx, sy) {
+    switch (st.rot) {
+      case 1: return [sy, N - sx];
+      case 2: return [N - sx, N - sy];
+      case 3: return [N - sy, sx];
+      default: return [sx, sy];
+    }
+  }
+  const col = x => clamp(Math.floor(x / 3), 0, 2);
+  const row = y => clamp(Math.floor(y / 3), 0, 2);
+  function zoneOf(x, y) { return ZONE_GRID[row(y)][col(x)]; }
+  function subOf(x, y) {
+    const right = x - col(x) * 3 >= 1.5, back = y - row(y) * 3 >= 1.5;
+    return right ? (back ? 'A' : 'B') : (back ? 'D' : 'C');
+  }
+  const subOfP = p => p.src === "mitte" ? "" : subOf(p.x, p.y);
+  const codeOf = p => zoneOf(p.x, p.y) + subOfP(p);
+  function subCenter(z, s) {
+    const [c, r] = ZONE_POS[z], [i, j] = SUB_OFF[s];
+    return [c * 3 + i * 1.5 + 0.75, r * 3 + j * 1.5 + 0.75];
+  }
+
+  // ---------- Daten ----------
+  function visible() {
+    if (st.view === 'all') return st.pts;
+    const s = st.view === 'cur' ? st.satz : +st.view;
+    return st.pts.filter(p => p.satz === s);
+  }
+  function density(pts) {
+    const d = new Float32Array(RES * RES), r = Math.ceil(3 * SIGMA / CELL), k = 1 / (2 * SIGMA * SIGMA);
+    for (const p of pts) {
+      const ci = Math.floor(p.x / CELL), cj = Math.floor(p.y / CELL);
+      for (let j = Math.max(0, cj - r); j <= Math.min(RES - 1, cj + r); j++) {
+        const dy = (j + 0.5) * CELL - p.y;
+        for (let i = Math.max(0, ci - r); i <= Math.min(RES - 1, ci + r); i++) {
+          const dx = (i + 0.5) * CELL - p.x;
+          d[j * RES + i] += Math.exp(-(dx * dx + dy * dy) * k);
+        }
+      }
+    }
+    // Feste Skala statt „relativ zur vollsten Stelle“: 1 Ball = eine Farbstufe, ab RED_AT Bällen rot
+    for (let i = 0; i < d.length; i++) d[i] = Math.min(1, d[i] / RED_AT);
+    return d;
+  }
+  function refresh(animate = true) {
+    const pts = visible();
+    target = density(pts);
+    const cnt = new Map(); maxCount = 0;
+    for (const p of pts) { if (p.src === "mitte") continue; const k = codeOf(p), v = (cnt.get(k) || 0) + 1; cnt.set(k, v); if (v > maxCount) maxCount = v; }
+    from = disp.slice(); animStart = performance.now();
+    if (!animate) { disp = target.slice(); from = disp.slice(); animStart = 0; }
+    updateSidebar(); kick();
+  }
+  function addPoint(x, y, src) {
+    x = clamp(x, 0.01, N - 0.01); y = clamp(y, 0.01, N - 0.01);
+    const p = { x: +x.toFixed(2), y: +y.toFixed(2), satz: st.satz, t: new Date().toISOString(), src };
+    st.pts.push(p);
+    if (st.view !== 'all' && st.view !== 'cur' && +st.view !== st.satz) { st.view = 'cur'; buildViewSel(); }
+    pulse = { x: p.x, y: p.y, t0: performance.now() };
+    save(); refresh();
+  }
+  function cancel() { pending = null; updateStep(); kick(); }
+  function undo() {
+    if (pending) { cancel(); return; }
+    if (!st.pts.length) return;
+    st.pts.pop(); pulse = null; save(); refresh();
+  }
+
+  // ---------- Layout ----------
+  let W = 0, H = 0, S = 0, ox = 0, oy = 0, dpr = 1;
+  function resize() {
+    dpr = window.devicePixelRatio || 1;
+    W = wrap.clientWidth; H = wrap.clientHeight;
+    canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr);
+    const m = 46;
+    S = Math.max(120, Math.min(W - 2 * m, H - 2 * m));
+    ox = (W - S) / 2; oy = (H - S) / 2;
+    draw();
+  }
+  const px = (sx, sy) => [ox + sx / N * S, oy + sy / N * S];
+  const cpx = (x, y) => { const [sx, sy] = toScreen(x, y); return px(sx, sy); };
+  function rectPx(x0, y0, x1, y1) {
+    const [a, b] = cpx(x0, y0), [c, d] = cpx(x1, y1);
+    return [Math.min(a, c), Math.min(b, d), Math.abs(c - a), Math.abs(d - b)];
+  }
+
+  // ---------- Zeichnen ----------
+  const off = document.createElement('canvas'); off.width = off.height = RES;
+  const offCtx = off.getContext('2d'); const img = offCtx.createImageData(RES, RES);
+  const FONT = '-apple-system, system-ui, sans-serif';
+
+  function roundRect(x, y, w, h, r) {
+    ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r);
+    ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath();
+  }
+  function pill(text, x, y, color, size = 12) {
+    ctx.font = `600 ${size}px ${FONT}`;
+    const w = ctx.measureText(text).width + 12, h = size + 9, left = x - w / 2;
+    ctx.globalAlpha = 0.9; ctx.fillStyle = css('--panel'); roundRect(left, y - h / 2, w, h, 6); ctx.fill(); ctx.globalAlpha = 1;
+    ctx.fillStyle = color; ctx.textBaseline = 'middle'; ctx.textAlign = 'center'; ctx.fillText(text, x, y + 0.5);
+  }
+  function courtLine(x1, y1, x2, y2, width, color, dash) {
+    const [a, b] = cpx(x1, y1), [c, d] = cpx(x2, y2);
+    ctx.beginPath(); ctx.moveTo(a, b); ctx.lineTo(c, d);
+    ctx.lineWidth = width; ctx.strokeStyle = color; ctx.setLineDash(dash || []); ctx.stroke(); ctx.setLineDash([]);
+  }
+
+  function draw() {
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, W, H);
+    const ink = css('--ink'), ink2 = css('--ink2'), muted = css('--muted'), lineC = css('--courtLine'), accent = css('--accent'), panel = css('--panel');
+    const pts = visible();
+
+    // Feld
+    ctx.fillStyle = css('--court'); ctx.fillRect(ox, oy, S, S);
+
+    // Heatmap (Bildschirmraster → Feldraster)
+    const data = img.data;
+    for (let j = 0; j < RES; j++) for (let i = 0; i < RES; i++) {
+      const [x, y] = fromScreen((i + 0.5) * CELL, (j + 0.5) * CELL);
+      const v = disp[clamp(Math.floor(y / CELL), 0, RES - 1) * RES + clamp(Math.floor(x / CELL), 0, RES - 1)];
+      const o = (j * RES + i) * 4;
+      const c = heat(v);   // ganzes Feld eingefärbt: grün = kein Ball
+      data[o] = c[0]; data[o + 1] = c[1]; data[o + 2] = c[2]; data[o + 3] = 222;
+    }
+    offCtx.putImageData(img, 0, 0);
+    ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(off, ox, oy, S, S);
+
+    // Unterfeld-Linien (gestrichelt), Zonenlinien, Angriffslinie, Außenlinie
+    for (const v of [1.5, 4.5, 7.5]) { courtLine(0, v, N, v, 0.75, muted, [3, 5]); courtLine(v, 0, v, N, 0.75, muted, [3, 5]); }
+    courtLine(0, 6, N, 6, 1.25, ink2);
+    for (const v of [3, 6]) courtLine(v, 0, v, N, 1.25, ink2);
+    courtLine(0, 3, N, 3, 2.5, lineC);
+    ctx.lineWidth = 2.5; ctx.strokeStyle = lineC; ctx.strokeRect(ox, oy, S, S);
+
+    // Netz + Beschriftung
+    courtLine(-30 * N / S, -9 * N / S, N + 30 * N / S, -9 * N / S, 6, ink);
+    const mpp = N / S;   // Meter pro Pixel: Beschriftung mit festem Abstand
+    const [nx, ny] = cpx(N / 2, -28 * mpp), [bx, by] = cpx(N / 2, N + 22 * mpp);
+    ctx.font = `600 12px ${FONT}`; ctx.fillStyle = ink2; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    const label = (t, x, y) => {
+      if (st.rot % 2 === 0) { ctx.fillText(t, x, y); return; }
+      ctx.save(); ctx.translate(x, y); ctx.rotate(st.rot === 1 ? Math.PI / 2 : -Math.PI / 2); ctx.fillText(t, 0, 0); ctx.restore();
+    };
+    label('NETZ', nx, ny); label('Grundlinie', bx, by);
+
+    // Feldcodes klein und blass in den äußeren Ecken – nur zur Orientierung für den Scout
+    ctx.font = `500 9.5px ${FONT}`; ctx.fillStyle = ink; ctx.globalAlpha = 0.5; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    for (let z = 1; z <= 9; z++) {
+      if (z === pending) continue;
+      const [c, r] = ZONE_POS[z];
+      for (const s of SUBS) {
+        const [i, j] = SUB_OFF[s];
+        const [lx, ly] = cpx(c * 3 + (i ? 3 - 0.28 : 0.28), r * 3 + (j ? 3 - 0.24 : 0.24));
+        ctx.fillText(z + s, lx, ly);
+      }
+    }
+    ctx.globalAlpha = 1;
+
+    // Hover-Unterfeld
+    if (hover && !pending) {
+      const z = zoneOf(hover.x, hover.y), s = subOf(hover.x, hover.y), [cx, cy] = subCenter(z, s);
+      const [a, b, w, h] = rectPx(cx - 0.75, cy - 0.75, cx + 0.75, cy + 0.75);
+      ctx.lineWidth = 1.5; ctx.strokeStyle = ink; ctx.setLineDash([3, 3]); ctx.strokeRect(a, b, w, h); ctx.setLineDash([]);
+    }
+
+    // Punkte (optional, ohne Zahlen – das Feld zeigt nur die Heatmap)
+    if (st.showDots && pts.length) {
+      const seen = new Set();
+      for (const p of pts) {
+        const k = p.x.toFixed(1) + ',' + p.y.toFixed(1); if (seen.has(k)) continue; seen.add(k);
+        const [cx, cy] = cpx(p.x, p.y);
+        ctx.beginPath(); ctx.arc(cx, cy, 6.5, 0, Math.PI * 2); ctx.fillStyle = panel; ctx.fill();
+        ctx.beginPath(); ctx.arc(cx, cy, 4.5, 0, Math.PI * 2); ctx.fillStyle = ink; ctx.fill();
+      }
+    }
+
+    // Gewählte Zone (nach der Ziffer)
+    if (pending) {
+      const [c, r] = ZONE_POS[pending], [x0, y0, w, h] = rectPx(c * 3, r * 3, c * 3 + 3, r * 3 + 3);
+      ctx.fillStyle = accent; ctx.globalAlpha = 0.10; ctx.fillRect(x0, y0, w, h); ctx.globalAlpha = 1;
+      ctx.strokeStyle = accent; ctx.lineWidth = 3; ctx.strokeRect(x0, y0, w, h);
+      for (const s of SUBS) { const [sx, sy] = subCenter(pending, s), [lx, ly] = cpx(sx, sy); pill(pending + s, lx, ly, accent, 15); }
+      const [mx, my] = cpx(c * 3 + 1.5, r * 3 + 1.5);
+      pill('␣ Mitte', mx, my, accent, 11);
+    }
+
+    // Spielerinnen (Feldabwehr-Positionen)
+    const brand = css('--brand'), gold = css('--gold');
+    const drawPlayer = (x, y, lifted, faded) => {
+      const [cx, cy] = cpx(x, y), r = lifted ? P_R + 3 : P_R;
+      ctx.save();
+      if (faded) ctx.globalAlpha = 0.4;
+      if (lifted) { ctx.shadowColor = 'rgba(0,0,0,.35)'; ctx.shadowBlur = 10; ctx.shadowOffsetY = 4; }
+      ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.fillStyle = brand; ctx.fill();
+      ctx.shadowColor = 'transparent';
+      ctx.lineWidth = 3; ctx.strokeStyle = gold; ctx.stroke();
+      ctx.fillStyle = '#fff';
+      ctx.beginPath(); ctx.arc(cx, cy - r * 0.28, r * 0.26, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.ellipse(cx, cy + r * 0.44, r * 0.5, r * 0.36, 0, Math.PI, 0); ctx.fill();
+      ctx.restore();
+    };
+    st.players.forEach((p, i) => { if (!(drag && drag.i === i)) drawPlayer(p.x, p.y, false, false); });
+    if (drag && (drag.i >= 0 || drag.moved) && (drag.inside || drag.i >= 0)) drawPlayer(drag.x, drag.y, true, !drag.inside);
+
+    // Puls am neuen Punkt
+    if (pulse) {
+      const t = (performance.now() - pulse.t0) / PULSE_MS;
+      if (t < 1) {
+        const [cx, cy] = cpx(pulse.x, pulse.y);
+        ctx.beginPath(); ctx.arc(cx, cy, 6 + 26 * t, 0, Math.PI * 2);
+        ctx.lineWidth = 3; ctx.strokeStyle = accent; ctx.globalAlpha = 1 - t; ctx.stroke(); ctx.globalAlpha = 1;
+      } else pulse = null;
+    }
+  }
+
+  // ---------- Animation ----------
+  function frame(now) {
+    let busy = false;
+    if (animStart) {
+      const t = Math.min(1, Math.max(0, (now - animStart) / ANIM_MS)),   // Firefox: rAF-Zeit kann kurz vor animStart liegen
+            e = 1 - Math.pow(1 - t, 3);
+      for (let i = 0; i < disp.length; i++) disp[i] = from[i] + (target[i] - from[i]) * e;
+      if (t < 1) busy = true; else animStart = 0;
+    }
+    if (pulse) busy = true;
+    try { draw(); } catch (err) { console.error(err); }   // ein Zeichenfehler darf die Anzeige nie anhalten
+    if (busy) requestAnimationFrame(frame); else animating = false;
+  }
+  function kick() { if (!animating) { animating = true; requestAnimationFrame(frame); } }
+
+  // ---------- Seitenleiste ----------
+  function updateStep() {
+    const el = $('stepText');
+    el.textContent = pending ? `2 · Unterfeld für Zone ${pending} (A–D)` : '1 · Zone wählen (1–9)';
+    el.classList.toggle('pending', !!pending);
+    document.querySelectorAll('#keyGrid .key').forEach(k => k.classList.toggle('on', +k.dataset.z === pending));
+    $('subGrid').classList.toggle('ready', !!pending);
+    document.querySelectorAll('#subGrid .key').forEach(k => { k.disabled = !pending; });
+  }
+  function updateSidebar() {
+    const pts = visible();
+    $('total').textContent = pts.length;
+    const zc = {}, sc = {};
+    for (let z = 1; z <= 9; z++) { zc[z] = 0; sc[z] = { A: 0, B: 0, C: 0, D: 0 }; }
+    for (const p of pts) { const z = zoneOf(p.x, p.y), s = subOfP(p); zc[z]++; if (s) sc[z][s]++; }
+    const mx = Math.max(1, ...Object.values(zc));
+    $('zoneBody').innerHTML = [1, 2, 3, 4, 5, 6, 7, 8, 9].map(z => {
+      const best = SUBS.reduce((a, s) => sc[z][s] > sc[z][a] ? s : a, 'A');
+      const top = sc[z][best] ? `${z}${best} (${sc[z][best]})` : '–';
+      return `<tr><td><b>${z}</b></td>` +
+        `<td><span class="zbar" style="width:${Math.round(zc[z] / mx * 50)}px"></span></td>` +
+        `<td class="num">${zc[z]}</td><td class="num">${pts.length ? Math.round(zc[z] / pts.length * 100) : 0} %</td>` +
+        `<td class="num" style="color:var(--ink2)">${top}</td></tr>`;
+    }).join('');
+    const rec = st.pts.slice(-8).reverse();
+    $('recent').innerHTML = rec.length ? rec.map((p, i) => {
+      const nr = st.pts.length - i, t = new Date(p.t);
+      return `<li><b>#${nr}</b> · Satz ${p.satz} · <b>${codeOf(p)}</b>${p.src === 'mitte' ? ' Mitte' : ''} · ${t.toLocaleTimeString('de-DE')}</li>`;
+    }).join('') : '<li class="empty">Noch nichts eingetragen.</li>';
+    $('undoBtn').disabled = !st.pts.length;
+  }
+  function buildKeys() {
+    $('keyGrid').innerHTML = ZONE_GRID.flat().map(z => `<button type="button" class="key" data-z="${z}">${z}</button>`).join('');
+    $('subGrid').innerHTML = ['C', 'B', 'D', 'A'].map(s => `<button type="button" class="key" data-s="${s}">${s}</button>`).join('') +
+      '<button type="button" class="key wide" data-s="mitte">Mitte</button>';
+  }
+  function buildSatzSel() {
+    $('satzSel').innerHTML = [1, 2, 3, 4, 5].map(s => `<option value="${s}" ${s === st.satz ? 'selected' : ''}>Satz ${s}</option>`).join('');
+  }
+  function buildViewSel() {
+    const sets = [...new Set(st.pts.map(p => p.satz))].sort();
+    if (st.view !== 'all' && st.view !== 'cur' && !sets.includes(+st.view)) sets.push(+st.view);
+    const opts = [['all', 'Alle Sätze'], ['cur', 'Aktueller Satz'], ...sets.map(s => [String(s), 'Nur Satz ' + s])];
+    $('viewSel').innerHTML = opts.map(([v, l]) => `<option value="${v}" ${String(st.view) === v ? 'selected' : ''}>${l}</option>`).join('');
+  }
+  function legend() {
+    const R = ramp().map(c => `rgb(${c.join(',')})`);
+    $('legendBar').style.background = `linear-gradient(to right, ${R.join(',')})`;
+  }
+
+  // ---------- CSV ----------
+  const dec = v => String(v).replace('.', ',');
+  function exportCsv() {
+    const rows = ['nr;zeit;satz;zone;unterfeld;code;x_m;y_m_vom_netz;eingabe'];
+    st.pts.forEach((p, i) => rows.push([i + 1, p.t, p.satz, zoneOf(p.x, p.y), subOfP(p), codeOf(p), dec(p.x), dec(p.y), p.src].join(';')));
+    const blob = new Blob(['﻿' + rows.join('\n')], { type: 'text/csv;charset=utf-8' });
+    const name = 'SVP-1Damen_heatmap_' + new Date().toISOString().slice(0, 16).replace('T', '_').replace(':', '-') + '.csv';
+    // iPad/Tablet: Teilen-Menü (In Dateien sichern, AirDrop, Mail …); Laptop: normaler Download
+    const file = new File([blob], name, { type: 'text/csv' });
+    if (matchMedia('(pointer: coarse)').matches && navigator.canShare && navigator.canShare({ files: [file] })) {
+      navigator.share({ files: [file], title: name }).catch(() => {});
+      return;
+    }
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name;
+    document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  }
+  function importCsv(text) {
+    const lines = text.replace(/^﻿/, '').split(/\r?\n/).filter(l => l.trim());
+    if (!lines.length) { alert('Die Datei ist leer.'); return; }
+    const sep = lines[0].includes(';') ? ';' : ',';
+    const head = lines[0].split(sep).map(h => h.trim().toLowerCase());
+    const ix = n => head.indexOf(n), iX = ix('x_m'), iY = ix('y_m_vom_netz'), iS = ix('satz'), iT = ix('zeit'), iE = ix('eingabe');
+    if (iX < 0 || iY < 0) { alert('Die Datei hat nicht das erwartete Format (Spalten x_m und y_m_vom_netz fehlen).'); return; }
+    const num = s => parseFloat(String(s).replace(',', '.'));
+    const out = [];
+    for (const l of lines.slice(1)) {
+      const f = l.split(sep), x = num(f[iX]), y = num(f[iY]);
+      if (isFinite(x) && isFinite(y)) out.push({ x: clamp(x, 0, N), y: clamp(y, 0, N), satz: parseInt(f[iS]) || 1, t: (iT >= 0 && f[iT]) || new Date().toISOString(), src: (iE >= 0 && f[iE]) || 'import' });
+    }
+    if (!out.length) { alert('In der Datei wurden keine gültigen Einträge gefunden.'); return; }
+    if (st.pts.length && !confirm(`Die ${st.pts.length} aktuellen Einträge durch ${out.length} Einträge aus der Datei ersetzen?`)) return;
+    st.pts = out; st.view = 'all'; save(); buildViewSel(); refresh();
+  }
+
+  // ---------- Eingabe ----------
+  // Einen Ball per Code eintragen: Zone 1–9, Unterfeld A–D oder leer (= Zonenmitte)
+  function addCode(z, s, src) {
+    pending = null; updateStep();
+    if (s) { const [x, y] = subCenter(z, s); addPoint(x, y, src); }
+    else { const [c, r] = ZONE_POS[z]; addPoint(c * 3 + 1.5, r * 3 + 1.5, 'mitte'); }
+  }
+
+  // Tasten zum Antippen / Klicken
+  $('keyGrid').addEventListener('click', e => {
+    const b = e.target.closest('[data-z]'); if (!b) return;
+    const z = +b.dataset.z;
+    pending = pending === z ? null : z;        // gleiche Zone nochmal = abbrechen
+    updateStep(); kick(); blur(b);
+  });
+  $('subGrid').addEventListener('click', e => {
+    const b = e.target.closest('[data-s]'); if (!b || !pending) return;
+    addCode(pending, b.dataset.s === 'mitte' ? '' : b.dataset.s, 'tippen'); blur(b);
+  });
+
+  // Code-Eingabefeld
+  const codeIn = $('codeIn'), codeErr = $('codeErr');
+  codeIn.addEventListener('input', () => { codeErr.textContent = ''; });
+  $('codeForm').addEventListener('submit', e => {
+    e.preventDefault();
+    const tokens = codeIn.value.trim().toUpperCase().split(/[\s,;]+/).filter(Boolean);
+    if (!tokens.length) { codeErr.textContent = 'Bitte einen Code eingeben, z. B. 5A.'; return; }
+    const bad = tokens.find(t => !/^[1-9][A-D]?$/.test(t));
+    if (bad) { codeErr.textContent = `„${bad}“ ist kein gültiger Code. Erlaubt: Zone 1–9 + A–D, z. B. 5A.`; return; }
+    for (const t of tokens) addCode(+t[0], t[1] || '', 'feld');
+    codeIn.value = ''; codeErr.textContent = ''; codeIn.focus();
+  });
+
+  window.addEventListener('keydown', e => {
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    if (e.target === codeIn) { if (e.code === 'Escape') codeIn.blur(); return; }
+    const code = e.code;
+    if (code === 'Escape') { if (pending) cancel(); e.preventDefault(); return; }
+    if (code === 'Backspace' || code === 'Delete') { undo(); e.preventDefault(); return; }
+    const m = /^(?:Digit|Numpad)([1-9])$/.exec(code);
+    if (m) {                                   // Zone wählen (auch Zone wechseln, solange kein Buchstabe kam)
+      e.preventDefault(); if (e.repeat) return;
+      pending = +m[1]; updateStep(); kick(); return;
+    }
+    if (!pending) return;
+    const l = /^Key([ABCD])$/.exec(code);
+    if (l) {
+      e.preventDefault(); if (e.repeat) return;
+      const [x, y] = subCenter(pending, l[1]); pending = null; updateStep(); addPoint(x, y, 'taste'); return;
+    }
+    if (code === 'Space' || code === 'Enter' || code === 'NumpadEnter') {
+      e.preventDefault(); if (e.repeat) return;
+      const [c, r] = ZONE_POS[pending]; pending = null; updateStep(); addPoint(c * 3 + 1.5, r * 3 + 1.5, 'mitte');
+    }
+  });
+
+  function eventToCourt(e) {
+    const b = canvas.getBoundingClientRect(), mx = e.clientX - b.left, my = e.clientY - b.top;
+    const sx = (mx - ox) / S * N, sy = (my - oy) / S * N;
+    if (sx < 0 || sy < 0 || sx > N || sy > N) return null;
+    const [x, y] = fromScreen(sx, sy); return { x, y, mx, my };
+  }
+  // ---------- Spielerinnen ziehen ----------
+  const MAX_PLAYERS = 6;
+  const DEFAULT_SPOTS = [[1.2, 7.6], [4.5, 8.2], [7.8, 7.6], [1.4, 4.2], [7.6, 4.2], [4.5, 5.4]];
+  function clientToCourt(clientX, clientY) {
+    const b = canvas.getBoundingClientRect();
+    const inside = clientX >= b.left && clientX <= b.right && clientY >= b.top && clientY <= b.bottom;
+    const mx = clamp(clientX - b.left, P_R + 2, W - P_R - 2), my = clamp(clientY - b.top, P_R + 2, H - P_R - 2);
+    const [x, y] = fromScreen((mx - ox) / S * N, (my - oy) / S * N);
+    return { x, y, inside };
+  }
+  function playerAt(mx, my) {
+    for (let i = st.players.length - 1; i >= 0; i--) {
+      const [cx, cy] = cpx(st.players[i].x, st.players[i].y);
+      if (Math.hypot(mx - cx, my - cy) <= P_R + 9) return i;
+    }
+    return -1;
+  }
+  function addPlayer(x, y) {
+    if (st.players.length >= MAX_PLAYERS) return;
+    st.players.push({ x: +x.toFixed(2), y: +y.toFixed(2) }); save(); updatePlayerBtns(); kick();
+  }
+  function updatePlayerBtns() {
+    $('playerBtn').disabled = st.players.length >= MAX_PLAYERS;
+    $('playersClear').disabled = !st.players.length;
+  }
+  const releaseClick = () => setTimeout(() => { suppressClick = false; }, 60);
+  // vorhandenes Symbol im Feld verschieben (Maus und Touch)
+  canvas.addEventListener('pointerdown', e => {
+    const b = canvas.getBoundingClientRect(), i = playerAt(e.clientX - b.left, e.clientY - b.top);
+    if (i < 0) return;
+    e.preventDefault(); try { canvas.setPointerCapture(e.pointerId); } catch (_) {}
+    drag = { i, id: e.pointerId, x: st.players[i].x, y: st.players[i].y, inside: true, moved: false };
+    suppressClick = true; hover = null; tip.style.display = 'none'; canvas.style.cursor = 'grabbing'; kick();
+  });
+  canvas.addEventListener('pointermove', e => {
+    if (!drag || drag.i < 0 || drag.id !== e.pointerId) return;
+    const c = clientToCourt(e.clientX, e.clientY);
+    drag.x = c.x; drag.y = c.y; drag.inside = c.inside; drag.moved = true; kick();
+  });
+  canvas.addEventListener('pointerup', e => {
+    if (!drag || drag.i < 0 || drag.id !== e.pointerId) return;
+    if (!drag.inside) st.players.splice(drag.i, 1);
+    else if (drag.moved) st.players[drag.i] = { x: +drag.x.toFixed(2), y: +drag.y.toFixed(2) };
+    drag = null; canvas.style.cursor = ''; save(); updatePlayerBtns(); releaseClick(); kick();
+  });
+  canvas.addEventListener('pointercancel', () => { if (drag && drag.i >= 0) { drag = null; canvas.style.cursor = ''; releaseClick(); kick(); } });
+  // neues Symbol: Knopf antippen (Standardplatz) oder vom Knopf ins Feld ziehen
+  const pBtn = $('playerBtn');
+  pBtn.addEventListener('pointerdown', e => {
+    if (pBtn.disabled) return;
+    e.preventDefault(); try { pBtn.setPointerCapture(e.pointerId); } catch (_) {}
+    drag = { i: -1, id: e.pointerId, sx: e.clientX, sy: e.clientY, x: 0, y: 0, inside: false, moved: false };
+  });
+  pBtn.addEventListener('pointermove', e => {
+    if (!drag || drag.i !== -1 || drag.id !== e.pointerId) return;
+    if (!drag.moved && Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy) < 6) return;
+    const c = clientToCourt(e.clientX, e.clientY);
+    drag.moved = true; drag.x = c.x; drag.y = c.y; drag.inside = c.inside; kick();
+  });
+  pBtn.addEventListener('pointerup', e => {
+    if (!drag || drag.i !== -1 || drag.id !== e.pointerId) return;
+    const d = drag; drag = null;
+    if (!d.moved) { const [x, y] = DEFAULT_SPOTS[st.players.length % DEFAULT_SPOTS.length]; addPlayer(x, y); }
+    else if (d.inside) addPlayer(d.x, d.y);
+    else kick();
+    blur(pBtn);
+  });
+  pBtn.addEventListener('pointercancel', () => { if (drag && drag.i === -1) { drag = null; kick(); } });
+  pBtn.addEventListener('click', e => {   // Tastatur (Enter/Leertaste auf dem Knopf)
+    if (e.detail === 0 && !pBtn.disabled) { const [x, y] = DEFAULT_SPOTS[st.players.length % DEFAULT_SPOTS.length]; addPlayer(x, y); }
+  });
+  $('playersClear').addEventListener('click', e => { st.players = []; save(); updatePlayerBtns(); kick(); blur(e.currentTarget); });
+
+  canvas.addEventListener('mousemove', e => {
+    if (drag) return;
+    const b0 = canvas.getBoundingClientRect();
+    if (playerAt(e.clientX - b0.left, e.clientY - b0.top) >= 0) {
+      canvas.style.cursor = 'grab'; hover = null; tip.style.display = 'none'; kick(); return;
+    }
+    canvas.style.cursor = '';
+    const p = eventToCourt(e);
+    hover = p;
+    if (!p) { tip.style.display = 'none'; kick(); return; }
+    const code = zoneOf(p.x, p.y) + subOf(p.x, p.y);
+    tip.innerHTML = `<b>${code}</b> <span class="muted">· Klick = hier eintragen</span>`;
+    tip.style.display = 'block';
+    const tw = tip.offsetWidth, th = tip.offsetHeight;
+    tip.style.left = clamp(p.mx + 14, 4, W - tw - 4) + 'px';
+    tip.style.top = clamp(p.my + 14, 4, H - th - 4) + 'px';
+    kick();
+  });
+  canvas.addEventListener('mouseleave', () => { hover = null; tip.style.display = 'none'; kick(); });
+  canvas.addEventListener('click', e => {
+    if (suppressClick) { suppressClick = false; return; }
+    const p = eventToCourt(e); if (!p) return;
+    pending = null; updateStep(); addPoint(p.x, p.y, 'klick');
+  });
+
+  // Bedienelemente: danach Fokus abgeben, damit die Tasten wieder im Feld landen
+  const blur = el => setTimeout(() => el.blur(), 0);
+  $('satzSel').addEventListener('change', e => { st.satz = +e.target.value; save(); buildViewSel(); refresh(); blur(e.target); });
+  $('viewSel').addEventListener('change', e => { st.view = e.target.value; save(); refresh(); blur(e.target); });
+  $('showDots').addEventListener('change', e => { st.showDots = e.target.checked; save(); kick(); blur(e.target); });
+  $('rotBtn').addEventListener('click', e => { st.rot = (st.rot + 1) % 4; save(); kick(); blur(e.currentTarget); });
+  $('undoBtn').addEventListener('click', e => { undo(); blur(e.currentTarget); });
+  $('exportBtn').addEventListener('click', e => { if (!st.pts.length) { alert('Noch keine Einträge zum Exportieren.'); } else exportCsv(); blur(e.currentTarget); });
+  $('importBtn').addEventListener('click', e => { $('fileIn').click(); blur(e.currentTarget); });
+  $('fileIn').addEventListener('change', e => {
+    const f = e.target.files[0]; if (!f) return;
+    const r = new FileReader(); r.onload = () => importCsv(String(r.result)); r.readAsText(f); e.target.value = '';
+  });
+  $('resetBtn').addEventListener('click', e => {
+    blur(e.currentTarget);
+    if (!st.pts.length) return;
+    if (!confirm(`Alle ${st.pts.length} Einträge löschen? Das lässt sich nicht rückgängig machen.\nTipp: Vorher „Export CSV“ zum Sichern.`)) return;
+    st.pts = []; st.satz = 1; st.view = 'all'; pending = null; save(); buildSatzSel(); buildViewSel(); updateStep(); refresh();
+  });
+  dark.addEventListener('change', () => { legend(); kick(); });
+  new ResizeObserver(resize).observe(wrap);
+
+  // ---------- Start ----------
+  st.rot = 0;   // Netz beim Öffnen immer oben (Blick der Spielerinnen zum Gegner)
+  $('showDots').checked = st.showDots;
+  buildKeys(); buildSatzSel(); buildViewSel(); legend(); updateStep(); updatePlayerBtns();
+  resize(); refresh(false);
+
+  // Offline-App (iPad: „Zum Home-Bildschirm“) – funktioniert nur, wenn die Seite über https geladen wurde
+  if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
+    navigator.serviceWorker.register('sw.js').catch(() => {});
+  }
+  if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+})();
+</script>
+</body>
+</html>

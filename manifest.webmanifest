@@ -1,0 +1,16 @@
+{
+  "name": "Ball-Heatmap · SVP 1. Damen",
+  "short_name": "SVP Heatmap",
+  "description": "Ballkontakte im eigenen Feld erfassen und als Heatmap anzeigen – offline.",
+  "lang": "de",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#f7f6f3",
+  "theme_color": "#3f4a9e",
+  "icons": [
+    { "src": "icon-180.png", "sizes": "180x180", "type": "image/png" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }
+  ]
+}
