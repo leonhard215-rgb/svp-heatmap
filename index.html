@@ -60,6 +60,23 @@
   main { flex: 1; display: grid; grid-template-columns: 1fr 330px; min-height: 0; }
   .courtWrap { position: relative; min-height: 420px; }
   canvas { position: absolute; inset: 0; width: 100%; height: 100%; cursor: crosshair; touch-action: none; }
+  [hidden] { display: none !important; }
+  .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+  .seg button { border: 0; border-radius: 0; background: var(--bg); padding: 6px 12px; font-weight: 600; color: var(--ink2); }
+  .seg button + button { border-left: 1px solid var(--line); }
+  .seg button.on { background: var(--brand); color: #fff; }
+  .side { display: flex; flex-direction: column; gap: 14px; }
+  .numShow { font: 650 26px -apple-system, system-ui, sans-serif; font-variant-numeric: tabular-nums; margin: 2px 0 8px; color: var(--ink); }
+  .numShow.off { color: var(--muted); }
+  .keys.num .key.ok { background: var(--brand); border-color: var(--brand); color: #fff; }
+  .atkBtns { display: flex; gap: 6px; margin-top: 8px; flex-wrap: wrap; }
+  .nrChips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+  .nrChip { min-width: 52px; height: 40px; font-weight: 650; font-size: 16px; border-radius: 9px; border-left-width: 5px; }
+  .nrChip:disabled { opacity: .4; }
+  .atkMsg { color: var(--danger); font-size: 12.5px; min-height: 17px; }
+  #atkList tr { cursor: pointer; }
+  #atkList tr.on td { background: color-mix(in srgb, var(--accent) 12%, transparent); }
+  .sw { display: inline-block; width: 12px; height: 12px; border-radius: 50%; vertical-align: -1px; margin-right: 6px; }
   .chip { display: inline-flex; align-items: center; gap: 7px; touch-action: none; cursor: grab; font-weight: 600; color: var(--brandInk); }
   .chip:disabled { opacity: .45; cursor: default; }
   .pIcon { width: 18px; height: 18px; border-radius: 50%; background: var(--brand); box-shadow: 0 0 0 2px var(--gold); position: relative; overflow: hidden; }
@@ -124,7 +141,7 @@
   ol#recent li { padding: 3px 0; border-bottom: 1px solid var(--line); color: var(--ink2); font-size: 13px; }
   ol#recent li b { color: var(--ink); font-weight: 600; }
   .empty { color: var(--muted); font-size: 13px; }
-  @media (max-width: 860px) { main { grid-template-columns: 1fr; } aside { border-left: 0; border-top: 1px solid var(--line); } .courtWrap { min-height: 0; height: min(50vh, 100vw); } }
+  @media (max-width: 860px) { main { grid-template-columns: 1fr; } aside { border-left: 0; border-top: 1px solid var(--line); } .courtWrap { min-height: 0; height: min(50vh, 100vw); } body.atk .courtWrap { height: min(62vh, 135vw); } }
 </style>
 </head>
 <body>
@@ -136,12 +153,19 @@
   </div>
 </header>
 <div class="toolbar controls">
+    <div class="seg" id="modeSeg" role="tablist">
+      <button type="button" data-mode="heat" role="tab">Heatmap</button>
+      <button type="button" data-mode="atk" role="tab">Angriffe Gegner</button>
+    </div>
+    <span class="sep"></span>
     <label>Eingabe für <select id="satzSel"></select></label>
     <label>Anzeige <select id="viewSel"></select></label>
     <span class="sep"></span>
-    <label><input type="checkbox" id="showDots"> Punkte</label>
-    <button id="rotBtn" title="Feld um 90° drehen">Feld drehen ↻</button>
-    <span class="sep"></span>
+    <span id="heatTools" style="display: contents">
+      <label><input type="checkbox" id="showDots"> Punkte</label>
+      <button id="rotBtn" title="Feld um 90° drehen">Feld drehen ↻</button>
+      <span class="sep"></span>
+    </span>
     <button id="playerBtn" class="chip" title="Antippen oder ins Feld ziehen"><span class="pIcon"></span>Spielerin</button>
     <button id="playersClear" title="Alle Spielerinnen-Symbole entfernen" aria-label="Alle Spielerinnen entfernen">✕</button>
     <span class="sep"></span>
@@ -159,6 +183,47 @@
   </section>
 
   <aside>
+   <div class="side" id="atkSide" hidden>
+    <div class="card">
+      <h2>Gegner-Angriff eintragen</h2>
+      <div class="step pending" id="atkStep">1 · Schlagort beim Gegner tippen</div>
+      <div class="atkMsg" id="atkMsg"></div>
+      <div class="padLbl">Nummer der Angreiferin</div>
+      <div class="numShow off" id="atkNumShow">Nr. –</div>
+      <div class="pads">
+        <div class="keys num" id="atkPad"></div>
+        <div>
+          <div class="padLbl">Zuletzt</div>
+          <div class="nrChips" id="atkRecent" style="margin-top:0; max-width: 120px"></div>
+        </div>
+      </div>
+      <div class="atkBtns">
+        <button type="button" id="atkNoNr">Ohne Nummer speichern</button>
+        <button type="button" id="atkCancel">Abbrechen</button>
+      </div>
+      <p class="hint">
+        Nur <b>nicht abgewehrte</b> Angriffe eintragen. Das Aufkommen erscheint automatisch auch in der <b>Heatmap</b>.<br>
+        <b>1.</b> Im Gegnerfeld tippen, wo geschlagen wurde.<br>
+        <b>2.</b> In unserem Feld tippen, wo der Ball aufkam.<br>
+        <b>3.</b> Nummer tippen + <b>OK</b> oder eine Nummer unter „Zuletzt“.<br>
+        Tastatur: Ziffern, <kbd>↵</kbd> speichern, <kbd>Esc</kbd> abbrechen, <kbd>⌫</kbd> löschen.
+      </p>
+    </div>
+    <div class="card">
+      <h2>Angriffe in der Anzeige</h2>
+      <div class="big" id="atkTotal">0</div>
+      <table style="margin-top: 6px">
+        <thead><tr><th>Spielerin</th><th class="num">Angriffe</th><th class="num">Anteil</th></tr></thead>
+        <tbody id="atkList"></tbody>
+      </table>
+      <p class="hint" style="margin-top: 6px">Zeile antippen = nur diese Spielerin zeigen, nochmal = alle.</p>
+    </div>
+    <div class="card">
+      <h2>Letzte Angriffe</h2>
+      <ol id="atkLast" style="list-style: none; padding: 0; margin: 0"></ol>
+    </div>
+   </div>
+   <div class="side" id="heatSide">
     <div class="card">
       <h2>Eingabe</h2>
       <form class="codeRow" id="codeForm" autocomplete="off">
@@ -193,7 +258,7 @@
       <div class="big" id="total">0</div>
       <div class="legend">
         <div class="bar" id="legendBar"></div>
-        <div class="lbl"><span>keine Bälle</span><span>6+ Bälle</span></div>
+        <div class="lbl"><span>keine Bälle</span><span>4+ Bälle</span></div>
       </div>
     </div>
 
@@ -209,6 +274,7 @@
       <h2>Letzte Eingaben</h2>
       <ol id="recent"></ol>
     </div>
+   </div>
   </aside>
 </main>
 
@@ -219,8 +285,8 @@
   const N = 9;                 // Feldgröße 9 × 9 m
   const RES = 90;              // Heatmap-Raster (10 cm)
   const CELL = N / RES;
-  const SIGMA = 0.7;           // Glättung in Metern
-  const RED_AT = 6;            // ab so vielen Bällen an einer Stelle ist es voll rot (0 Bälle = grün)
+  const SIGMA = 0.9;           // Glättung in Metern (größer = Bälle in benachbarten Unterfeldern verschmelzen)
+  const RED_AT = 4;            // ab so vielen Bällen an einer Stelle ist es voll rot (0 Bälle = grün)
   const STORE = 'svp-ball-heatmap-v1';
   // Zonen in Feldkoordinaten: Zeile 0 = am Netz, Spalte 0 = links (Blick von der Grundlinie zum Netz)
   const ZONE_GRID = [[4, 3, 2], [7, 8, 9], [5, 6, 1]];
@@ -233,9 +299,15 @@
   const RAMP_DARK  = RAMP_LIGHT;
 
   // ---------- Zustand ----------
-  let st = { pts: [], satz: 1, view: 'all', rot: 0, showDots: false, players: [] };
+  let st = { pts: [], satz: 1, view: 'all', rot: 0, showDots: false, players: [], mode: 'heat', atk: [], atkFilter: 'all' };
   try { const s = JSON.parse(localStorage.getItem(STORE)); if (s && Array.isArray(s.pts)) st = Object.assign(st, s); } catch (e) {}
   if (!Array.isArray(st.players)) st.players = [];
+  if (!Array.isArray(st.atk)) st.atk = [];
+  if (st.mode !== 'atk') st.mode = 'heat';
+  // Gegner-Angriffe: Schlagort (Gegnerseite, y < 0) → Aufkommen in unserem Feld
+  const OPP = 4;               // gezeigter Gegnerraum: Angriffsraum 3 m + 1 m
+  const ATK_COLORS = ['#1f6fd1', '#e0622a', '#8a43b5', '#1e9e57', '#c71f6a', '#0f97a4', '#a7830c'];
+  let atkHit = null, atkLand = null, atkNum = '';
   let pending = null;          // gewählte Zone (1–9), wartet auf Unterfeld
   let hover = null;            // {x, y} in Feldkoordinaten
   let drag = null;             // Spielerin wird gezogen: {i (−1 = neu vom Knopf), x, y, inside, moved}
@@ -320,6 +392,7 @@
     target = density(pts);
     const cnt = new Map(); maxCount = 0;
     for (const p of pts) { if (p.src === "mitte") continue; const k = codeOf(p), v = (cnt.get(k) || 0) + 1; cnt.set(k, v); if (v > maxCount) maxCount = v; }
+    if (st.mode === 'atk') updateAtkSide();
     from = disp.slice(); animStart = performance.now();
     if (!animate) { disp = target.slice(); from = disp.slice(); animStart = 0; }
     updateSidebar(); kick();
@@ -334,6 +407,13 @@
   }
   function cancel() { pending = null; updateStep(); kick(); }
   function undo() {
+    if (st.mode === 'atk') {
+      if (atkHit) { atkCancel(); updateUndoBtn(); return; }
+      if (!st.atk.length) return;
+      const a = st.atk.pop();
+      if (a.id) { const i = st.pts.findIndex(p => p.atk === a.id); if (i >= 0) st.pts.splice(i, 1); }
+      pulse = null; save(); buildViewSel(); refresh(); return;
+    }
     if (pending) { cancel(); return; }
     if (!st.pts.length) return;
     st.pts.pop(); pulse = null; save(); refresh();
@@ -348,10 +428,19 @@
     const m = 46;
     S = Math.max(120, Math.min(W - 2 * m, H - 2 * m));
     ox = (W - S) / 2; oy = (H - S) / 2;
+    // Angriffsansicht: Gegnerraum oben, unser Feld unten, Netz dazwischen
+    const ma = 30;
+    K = Math.max(8, Math.min((W - 2 * ma) / (N + 2.4), (H - 2 * ma) / (N + OPP + 0.4)));
+    ax = (W - N * K) / 2; ay = (H - (N + OPP) * K) / 2 + OPP * K;
     draw();
   }
+  let K = 0, ax = 0, ay = 0;   // Angriffsansicht: px pro Meter, Ursprung = linke Netzecke
   const px = (sx, sy) => [ox + sx / N * S, oy + sy / N * S];
-  const cpx = (x, y) => { const [sx, sy] = toScreen(x, y); return px(sx, sy); };
+  const cpx = (x, y) => {
+    if (st.mode === 'atk') return [ax + x * K, ay + y * K];
+    const [sx, sy] = toScreen(x, y); return px(sx, sy);
+  };
+  const fromPx = (mx, my) => st.mode === 'atk' ? [(mx - ax) / K, (my - ay) / K] : fromScreen((mx - ox) / S * N, (my - oy) / S * N);
   function rectPx(x0, y0, x1, y1) {
     const [a, b] = cpx(x0, y0), [c, d] = cpx(x1, y1);
     return [Math.min(a, c), Math.min(b, d), Math.abs(c - a), Math.abs(d - b)];
@@ -379,6 +468,7 @@
   }
 
   function draw() {
+    if (st.mode === 'atk') { drawAtk(); return; }
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, W, H);
     const ink = css('--ink'), ink2 = css('--ink2'), muted = css('--muted'), lineC = css('--courtLine'), accent = css('--accent'), panel = css('--panel');
@@ -459,7 +549,12 @@
       pill('␣ Mitte', mx, my, accent, 11);
     }
 
-    // Spielerinnen (Feldabwehr-Positionen)
+    drawPlayersLayer();
+    drawPulse();
+  }
+
+  // Spielerinnen (Feldabwehr-Positionen) – in beiden Ansichten
+  function drawPlayersLayer() {
     const brand = css('--brand'), gold = css('--gold');
     const drawPlayer = (x, y, lifted, faded) => {
       const [cx, cy] = cpx(x, y), r = lifted ? P_R + 3 : P_R;
@@ -476,16 +571,104 @@
     };
     st.players.forEach((p, i) => { if (!(drag && drag.i === i)) drawPlayer(p.x, p.y, false, false); });
     if (drag && (drag.i >= 0 || drag.moved) && (drag.inside || drag.i >= 0)) drawPlayer(drag.x, drag.y, true, !drag.inside);
+  }
 
-    // Puls am neuen Punkt
-    if (pulse) {
-      const t = (performance.now() - pulse.t0) / PULSE_MS;
-      if (t < 1) {
-        const [cx, cy] = cpx(pulse.x, pulse.y);
-        ctx.beginPath(); ctx.arc(cx, cy, 6 + 26 * t, 0, Math.PI * 2);
-        ctx.lineWidth = 3; ctx.strokeStyle = accent; ctx.globalAlpha = 1 - t; ctx.stroke(); ctx.globalAlpha = 1;
-      } else pulse = null;
+  // Puls am neuen Eintrag
+  function drawPulse() {
+    if (!pulse) return;
+    const t = (performance.now() - pulse.t0) / PULSE_MS;
+    if (t < 1) {
+      const [cx, cy] = cpx(pulse.x, pulse.y);
+      ctx.beginPath(); ctx.arc(cx, cy, 6 + 26 * Math.max(0, t), 0, Math.PI * 2);
+      ctx.lineWidth = 3; ctx.strokeStyle = css('--accent'); ctx.globalAlpha = 1 - Math.max(0, t); ctx.stroke(); ctx.globalAlpha = 1;
+    } else pulse = null;
+  }
+
+  // ---------- Angriffsansicht zeichnen ----------
+  function visibleAtk() {
+    if (st.view === 'all') return st.atk;
+    const s = st.view === 'cur' ? st.satz : +st.view;
+    return st.atk.filter(a => a.satz === s);
+  }
+  function atkColorMap() {
+    const m = new Map();
+    for (const a of st.atk) if (a.nr && !m.has(a.nr)) m.set(a.nr, m.size < ATK_COLORS.length ? ATK_COLORS[m.size] : '#7a7873');
+    return m;
+  }
+  function drawAtk() {
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, W, H);
+    const ink = css('--ink'), ink2 = css('--ink2'), muted = css('--muted'), lineC = css('--courtLine'), accent = css('--accent'), panel = css('--panel'), court = css('--court');
+    const R = (x0, y0, x1, y1) => { const [a, b] = cpx(x0, y0), [c, d] = cpx(x1, y1); return [a, b, c - a, d - b]; };
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+
+    // Gegnerseite: Angriffsraum (bis 3-m-Linie) + 1 m dahinter
+    ctx.fillStyle = court; ctx.globalAlpha = 0.5; ctx.fillRect(...R(0, -OPP, N, -3)); ctx.globalAlpha = 1;
+    ctx.fillRect(...R(0, -3, N, 0));
+    for (const v of [3, 6]) courtLine(v, -3, v, 0, 0.75, muted, [3, 5]);
+    courtLine(0, -3, N, -3, 2.5, lineC);
+    courtLine(0, -OPP, 0, 0, 2.5, lineC); courtLine(N, -OPP, N, 0, 2.5, lineC);
+    ctx.font = `600 12px ${FONT}`; ctx.fillStyle = muted;
+    [[1.5, 'Pos. 2'], [4.5, 'Pos. 3'], [7.5, 'Pos. 4']].forEach(([x, t]) => { const [lx, ly] = cpx(x, -1.5); ctx.fillText(t, lx, ly); });
+    ctx.font = `500 11px ${FONT}`;
+    { const [lx, ly] = cpx(N / 2, -3.5); ctx.fillText('Hinterfeld (bis 1 m hinter der 3-m-Linie)', lx, ly); }
+    { const [lx, ly] = cpx(N / 2, -OPP); ctx.font = `600 12px ${FONT}`; ctx.fillStyle = ink2; ctx.fillText('GEGNER', lx, ly - 13); }
+
+    // Unser Feld (Zonen und Feldcodes wie in der Heatmap, ohne Farben)
+    ctx.fillStyle = court; ctx.fillRect(...R(0, 0, N, N));
+    for (const v of [1.5, 4.5, 7.5]) { courtLine(0, v, N, v, 0.75, muted, [3, 5]); courtLine(v, 0, v, N, 0.75, muted, [3, 5]); }
+    courtLine(0, 6, N, 6, 1.25, ink2);
+    for (const v of [3, 6]) courtLine(v, 0, v, N, 1.25, ink2);
+    courtLine(0, 3, N, 3, 2.5, lineC);
+    ctx.lineWidth = 2.5; ctx.strokeStyle = lineC; ctx.strokeRect(...R(0, 0, N, N));
+    ctx.font = `500 9.5px ${FONT}`; ctx.fillStyle = ink; ctx.globalAlpha = 0.5;
+    for (let z = 1; z <= 9; z++) {
+      const [c, r] = ZONE_POS[z];
+      for (const s of SUBS) {
+        const [i, j] = SUB_OFF[s];
+        const [lx, ly] = cpx(c * 3 + (i ? 3 - 0.28 : 0.28), r * 3 + (j ? 3 - 0.24 : 0.24));
+        ctx.fillText(z + s, lx, ly);
+      }
     }
+    ctx.globalAlpha = 1;
+    { const [lx, ly] = cpx(N / 2, N); ctx.font = `600 12px ${FONT}`; ctx.fillStyle = ink2; ctx.fillText('Grundlinie', lx, ly + 16); }
+
+    // Netz
+    courtLine(-0.5, 0, N + 0.5, 0, 6, ink);
+    { const [lx, ly] = cpx(N + 0.6, 0); ctx.font = `600 12px ${FONT}`; ctx.fillStyle = ink2; ctx.textAlign = 'left'; ctx.fillText('NETZ', lx, ly); ctx.textAlign = 'center'; }
+
+    // Abwehr-Symbole unter die Pfeile, damit jede Pfeilspitze sichtbar bleibt
+    drawPlayersLayer();
+
+    // Pfeile: Schlagort → Aufkommen
+    const colors = atkColorMap();
+    const list = visibleAtk().filter(a => st.atkFilter === 'all' || a.nr === st.atkFilter);
+    const arrow = (x1, y1, x2, y2, col, dash) => {
+      const [a, b] = cpx(x1, y1), [c, d] = cpx(x2, y2), ang = Math.atan2(d - b, c - a), hl = 11;
+      ctx.strokeStyle = col; ctx.lineWidth = 2.5; ctx.setLineDash(dash || []);
+      ctx.beginPath(); ctx.moveTo(a, b); ctx.lineTo(c - Math.cos(ang) * hl * 0.6, d - Math.sin(ang) * hl * 0.6); ctx.stroke(); ctx.setLineDash([]);
+      ctx.fillStyle = col; ctx.beginPath(); ctx.moveTo(c, d);
+      ctx.lineTo(c - hl * Math.cos(ang - 0.42), d - hl * Math.sin(ang - 0.42));
+      ctx.lineTo(c - hl * Math.cos(ang + 0.42), d - hl * Math.sin(ang + 0.42)); ctx.closePath(); ctx.fill();
+    };
+    for (const a of list) arrow(a.hx, a.hy, a.lx, a.ly, colors.get(a.nr) || ink2);
+    for (const a of list) {
+      const [cx, cy] = cpx(a.hx, a.hy), col = colors.get(a.nr) || ink2;
+      ctx.beginPath(); ctx.arc(cx, cy, a.nr ? 10 : 5.5, 0, Math.PI * 2); ctx.fillStyle = col; ctx.fill();
+      ctx.lineWidth = 2; ctx.strokeStyle = panel; ctx.stroke();
+      if (a.nr) { ctx.fillStyle = '#fff'; ctx.font = `700 ${a.nr.length > 1 ? 10 : 11.5}px ${FONT}`; ctx.fillText(a.nr, cx, cy + 0.5); }
+    }
+
+    // Laufende Eingabe
+    if (atkHit) {
+      const [hx, hy] = cpx(atkHit.x, atkHit.y);
+      if (atkLand) arrow(atkHit.x, atkHit.y, atkLand.x, atkLand.y, accent, [6, 4]);
+      ctx.beginPath(); ctx.arc(hx, hy, 11, 0, Math.PI * 2); ctx.lineWidth = 3; ctx.strokeStyle = accent; ctx.stroke();
+      ctx.beginPath(); ctx.arc(hx, hy, 4, 0, Math.PI * 2); ctx.fillStyle = accent; ctx.fill();
+      if (atkLand) { const [lx, ly] = cpx(atkLand.x, atkLand.y); ctx.beginPath(); ctx.arc(lx, ly, 9, 0, Math.PI * 2); ctx.lineWidth = 3; ctx.strokeStyle = accent; ctx.stroke(); }
+    }
+
+    drawPulse();
   }
 
   // ---------- Animation ----------
@@ -530,9 +713,9 @@
     const rec = st.pts.slice(-8).reverse();
     $('recent').innerHTML = rec.length ? rec.map((p, i) => {
       const nr = st.pts.length - i, t = new Date(p.t);
-      return `<li><b>#${nr}</b> · Satz ${p.satz} · <b>${codeOf(p)}</b>${p.src === 'mitte' ? ' Mitte' : ''} · ${t.toLocaleTimeString('de-DE')}</li>`;
+      return `<li><b>#${nr}</b> · Satz ${p.satz} · <b>${codeOf(p)}</b>${p.src === 'mitte' ? ' Mitte' : p.src === 'angriff' ? ' (Angriff)' : ''} · ${t.toLocaleTimeString('de-DE')}</li>`;
     }).join('') : '<li class="empty">Noch nichts eingetragen.</li>';
-    $('undoBtn').disabled = !st.pts.length;
+    updateUndoBtn();
   }
   function buildKeys() {
     $('keyGrid').innerHTML = ZONE_GRID.flat().map(z => `<button type="button" class="key" data-z="${z}">${z}</button>`).join('');
@@ -543,7 +726,7 @@
     $('satzSel').innerHTML = [1, 2, 3, 4, 5].map(s => `<option value="${s}" ${s === st.satz ? 'selected' : ''}>Satz ${s}</option>`).join('');
   }
   function buildViewSel() {
-    const sets = [...new Set(st.pts.map(p => p.satz))].sort();
+    const sets = [...new Set([...st.pts, ...st.atk].map(p => p.satz))].sort();
     if (st.view !== 'all' && st.view !== 'cur' && !sets.includes(+st.view)) sets.push(+st.view);
     const opts = [['all', 'Alle Sätze'], ['cur', 'Aktueller Satz'], ...sets.map(s => [String(s), 'Nur Satz ' + s])];
     $('viewSel').innerHTML = opts.map(([v, l]) => `<option value="${v}" ${String(st.view) === v ? 'selected' : ''}>${l}</option>`).join('');
@@ -556,10 +739,18 @@
   // ---------- CSV ----------
   const dec = v => String(v).replace('.', ',');
   function exportCsv() {
-    const rows = ['nr;zeit;satz;zone;unterfeld;code;x_m;y_m_vom_netz;eingabe'];
-    st.pts.forEach((p, i) => rows.push([i + 1, p.t, p.satz, zoneOf(p.x, p.y), subOfP(p), codeOf(p), dec(p.x), dec(p.y), p.src].join(';')));
+    const stamp = new Date().toISOString().slice(0, 16).replace('T', '_').replace(':', '-');
+    let rows, name;
+    if (st.mode === 'atk') {
+      rows = ['nr;zeit;satz;spielerin;schlag_x_m;schlag_m_vor_dem_netz_gegner;ziel_code;ziel_x_m;ziel_y_m_vom_netz'];
+      st.atk.forEach((a, i) => rows.push([i + 1, a.t, a.satz, a.nr, dec(a.hx), dec(-a.hy), atkCodeOf(a), dec(a.lx), dec(a.ly)].join(';')));
+      name = 'SVP-1Damen_gegner-angriffe_' + stamp + '.csv';
+    } else {
+      rows = ['nr;zeit;satz;zone;unterfeld;code;x_m;y_m_vom_netz;eingabe'];
+      st.pts.forEach((p, i) => rows.push([i + 1, p.t, p.satz, zoneOf(p.x, p.y), subOfP(p), codeOf(p), dec(p.x), dec(p.y), p.src].join(';')));
+      name = 'SVP-1Damen_heatmap_' + stamp + '.csv';
+    }
     const blob = new Blob(['﻿' + rows.join('\n')], { type: 'text/csv;charset=utf-8' });
-    const name = 'SVP-1Damen_heatmap_' + new Date().toISOString().slice(0, 16).replace('T', '_').replace(':', '-') + '.csv';
     // iPad/Tablet: Teilen-Menü (In Dateien sichern, AirDrop, Mail …); Laptop: normaler Download
     const file = new File([blob], name, { type: 'text/csv' });
     if (matchMedia('(pointer: coarse)').matches && navigator.canShare && navigator.canShare({ files: [file] })) {
@@ -574,6 +765,7 @@
     if (!lines.length) { alert('Die Datei ist leer.'); return; }
     const sep = lines[0].includes(';') ? ';' : ',';
     const head = lines[0].split(sep).map(h => h.trim().toLowerCase());
+    if (head.includes('schlag_x_m')) { importAtk(lines.slice(1), sep, head); return; }
     const ix = n => head.indexOf(n), iX = ix('x_m'), iY = ix('y_m_vom_netz'), iS = ix('satz'), iT = ix('zeit'), iE = ix('eingabe');
     if (iX < 0 || iY < 0) { alert('Die Datei hat nicht das erwartete Format (Spalten x_m und y_m_vom_netz fehlen).'); return; }
     const num = s => parseFloat(String(s).replace(',', '.'));
@@ -585,6 +777,20 @@
     if (!out.length) { alert('In der Datei wurden keine gültigen Einträge gefunden.'); return; }
     if (st.pts.length && !confirm(`Die ${st.pts.length} aktuellen Einträge durch ${out.length} Einträge aus der Datei ersetzen?`)) return;
     st.pts = out; st.view = 'all'; save(); buildViewSel(); refresh();
+  }
+
+  function importAtk(lines, sep, head) {
+    const ix = n => head.indexOf(n), num = s => parseFloat(String(s).replace(',', '.'));
+    const iHx = ix('schlag_x_m'), iHy = ix('schlag_m_vor_dem_netz_gegner'), iLx = ix('ziel_x_m'), iLy = ix('ziel_y_m_vom_netz'), iN = ix('spielerin'), iS = ix('satz'), iT = ix('zeit');
+    if (iHy < 0 || iLx < 0 || iLy < 0) { alert('Die Datei hat nicht das erwartete Format für Gegner-Angriffe.'); return; }
+    const out = [];
+    for (const l of lines) {
+      const f = l.split(sep), hx = num(f[iHx]), hy = num(f[iHy]), lx = num(f[iLx]), ly = num(f[iLy]);
+      if ([hx, hy, lx, ly].every(isFinite)) out.push({ hx: clamp(hx, -1, N + 1), hy: -clamp(hy, 0.05, OPP), lx: clamp(lx, 0, N), ly: clamp(ly, 0, N), nr: iN >= 0 ? String(f[iN] || '').trim() : '', satz: parseInt(f[iS]) || 1, t: (iT >= 0 && f[iT]) || new Date().toISOString() });
+    }
+    if (!out.length) { alert('In der Datei wurden keine gültigen Angriffe gefunden.'); return; }
+    if (st.atk.length && !confirm(`Die ${st.atk.length} aktuellen Angriffe durch ${out.length} Angriffe aus der Datei ersetzen?`)) return;
+    st.atk = out; st.view = 'all'; st.atkFilter = 'all'; st.mode = 'atk'; save(); buildViewSel(); applyMode();
   }
 
   // ---------- Eingabe ----------
@@ -624,6 +830,14 @@
     if (e.metaKey || e.ctrlKey || e.altKey) return;
     if (e.target === codeIn) { if (e.code === 'Escape') codeIn.blur(); return; }
     const code = e.code;
+    if (st.mode === 'atk') {
+      if (code === 'Escape') { atkCancel(); e.preventDefault(); return; }
+      const d = /^(?:Digit|Numpad)([0-9])$/.exec(code);
+      if (d && atkLand) { e.preventDefault(); atkDigit(d[1]); return; }
+      if ((code === 'Enter' || code === 'NumpadEnter') && atkLand) { e.preventDefault(); saveAtk(atkNum); return; }
+      if (code === 'Backspace' || code === 'Delete') { e.preventDefault(); if (atkLand && atkNum) atkDigit('del'); else if (atkHit) atkCancel(); else undo(); }
+      return;
+    }
     if (code === 'Escape') { if (pending) cancel(); e.preventDefault(); return; }
     if (code === 'Backspace' || code === 'Delete') { undo(); e.preventDefault(); return; }
     const m = /^(?:Digit|Numpad)([1-9])$/.exec(code);
@@ -649,6 +863,101 @@
     if (sx < 0 || sy < 0 || sx > N || sy > N) return null;
     const [x, y] = fromScreen(sx, sy); return { x, y, mx, my };
   }
+  // ---------- Gegner-Angriffe: Eingabe und Seitenleiste ----------
+  const atkStepEl = $('atkStep'), atkMsg = $('atkMsg');
+  function atkCodeOf(a) { return zoneOf(a.lx, a.ly) + subOf(a.lx, a.ly); }
+  function updateAtkStep() {
+    const step = !atkHit ? 1 : !atkLand ? 2 : 3;
+    atkStepEl.textContent = step === 1 ? '1 · Schlagort beim Gegner tippen'
+      : step === 2 ? '2 · Aufkommen in unserem Feld tippen' : '3 · Nummer tippen, dann OK';
+    const ready = step === 3;
+    $('atkNumShow').textContent = 'Nr. ' + (atkNum || '–');
+    $('atkNumShow').classList.toggle('off', !ready || !atkNum);
+    document.querySelectorAll('#atkPad .key, #atkRecent .nrChip, #atkNoNr').forEach(k => { k.disabled = !ready; });
+    $('atkCancel').disabled = !atkHit;
+    $('atkPad').classList.toggle('ready', ready);
+  }
+  function atkCancel() { atkHit = atkLand = null; atkNum = ''; atkMsg.textContent = ''; updateAtkStep(); kick(); }
+  function atkDigit(d) {
+    if (!atkLand) return;
+    if (d === 'del') atkNum = atkNum.slice(0, -1);
+    else if (atkNum.length < 2) atkNum = (atkNum === '0' ? '' : atkNum) + d;
+    updateAtkStep();
+  }
+  function saveAtk(nr) {
+    if (!atkHit || !atkLand) return;
+    nr = String(nr || '').replace(/^0+(?=\d)/, '');
+    const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+    const a = { id, hx: +atkHit.x.toFixed(2), hy: +atkHit.y.toFixed(2), lx: +atkLand.x.toFixed(2), ly: +atkLand.y.toFixed(2), nr, satz: st.satz, t: new Date().toISOString() };
+    st.atk.push(a);
+    st.pts.push({ x: a.lx, y: a.ly, satz: a.satz, t: a.t, src: 'angriff', atk: id });   // Aufkommen landet automatisch auch in der Heatmap
+    if (st.view !== 'all' && st.view !== 'cur' && +st.view !== st.satz) { st.view = 'cur'; buildViewSel(); }
+    if (st.atkFilter !== 'all' && st.atkFilter !== nr) st.atkFilter = 'all';
+    pulse = { x: a.lx, y: a.ly, t0: performance.now() };
+    atkHit = atkLand = null; atkNum = ''; atkMsg.textContent = '';
+    save(); buildViewSel(); refresh(); updateAtkStep();
+  }
+  function atkTap(e) {
+    const b = canvas.getBoundingClientRect(), [x, y] = fromPx(e.clientX - b.left, e.clientY - b.top);
+    atkMsg.textContent = '';
+    if (y < 0) {                                   // Gegnerseite: Schlagort (neu setzen = korrigieren)
+      if (y < -OPP - 0.4 || x < -1.2 || x > N + 1.2) return;
+      atkHit = { x: clamp(x, -1, N + 1), y: clamp(y, -OPP, -0.05) }; atkLand = null; atkNum = '';
+    } else {                                       // unser Feld: Aufkommen
+      if (y > N + 0.5 || x < -0.5 || x > N + 0.5) return;
+      if (!atkHit) { atkMsg.textContent = 'Erst im Gegnerfeld tippen, wo geschlagen wurde.'; return; }
+      atkLand = { x: clamp(x, 0.01, N - 0.01), y: clamp(y, 0.01, N - 0.01) };
+    }
+    updateAtkStep(); kick();
+  }
+  function updateAtkSide() {
+    const list = visibleAtk(), colors = atkColorMap();
+    $('atkTotal').textContent = list.length;
+    const cnt = new Map();
+    for (const a of list) cnt.set(a.nr, (cnt.get(a.nr) || 0) + 1);
+    const rows = [...cnt.entries()].sort((p, q) => q[1] - p[1]);
+    $('atkList').innerHTML = rows.length ? rows.map(([nr, n]) =>
+      `<tr data-nr="${nr}" class="${st.atkFilter === nr ? 'on' : ''}"><td><span class="sw" style="background:${colors.get(nr) || 'var(--ink2)'}"></span><b>${nr ? 'Nr. ' + nr : 'ohne Nr.'}</b></td>` +
+      `<td class="num">${n}</td><td class="num">${Math.round(n / list.length * 100)} %</td></tr>`).join('')
+      : '<tr><td colspan="3" class="empty">Noch keine Angriffe eingetragen.</td></tr>';
+    const rec = []; for (let i = st.atk.length - 1; i >= 0 && rec.length < 8; i--) { const nr = st.atk[i].nr; if (nr && !rec.includes(nr)) rec.push(nr); }
+    $('atkRecent').innerHTML = rec.map(nr => `<button type="button" class="nrChip" data-nr="${nr}" style="border-left-color:${colors.get(nr)}">${nr}</button>`).join('') || '<span class="empty">–</span>';
+    const last = st.atk.slice(-8).reverse();
+    $('atkLast').innerHTML = last.length ? last.map((a, i) => `<li style="padding:3px 0;border-bottom:1px solid var(--line);color:var(--ink2);font-size:13px"><b style="color:var(--ink)">#${st.atk.length - i}</b> · Satz ${a.satz} · <b style="color:var(--ink)">${a.nr ? 'Nr. ' + a.nr : 'ohne Nr.'}</b> → ${atkCodeOf(a)} · ${new Date(a.t).toLocaleTimeString('de-DE')}</li>`).join('')
+      : '<li class="empty">Noch nichts eingetragen.</li>';
+    updateAtkStep(); updateUndoBtn();
+  }
+  function updateUndoBtn() { $('undoBtn').disabled = st.mode === 'atk' ? !st.atk.length && !atkHit : !st.pts.length; }
+  $('atkPad').innerHTML = ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'del', '0', 'ok'].map(d =>
+    `<button type="button" class="key${d === 'ok' ? ' ok' : ''}" data-d="${d}">${d === 'del' ? '⌫' : d === 'ok' ? 'OK' : d}</button>`).join('');
+  $('atkPad').addEventListener('click', e => {
+    const b = e.target.closest('[data-d]'); if (!b || b.disabled) return;
+    if (b.dataset.d === 'ok') saveAtk(atkNum); else atkDigit(b.dataset.d);
+    blur(b);
+  });
+  $('atkRecent').addEventListener('click', e => { const b = e.target.closest('[data-nr]'); if (b && !b.disabled) { saveAtk(b.dataset.nr); blur(b); } });
+  $('atkNoNr').addEventListener('click', e => { saveAtk(''); blur(e.currentTarget); });
+  $('atkCancel').addEventListener('click', e => { atkCancel(); blur(e.currentTarget); });
+  $('atkList').addEventListener('click', e => {
+    const r = e.target.closest('tr[data-nr]'); if (!r) return;
+    st.atkFilter = st.atkFilter === r.dataset.nr ? 'all' : r.dataset.nr; save(); updateAtkSide(); kick();
+  });
+
+  // ---------- Umschalten Heatmap / Angriffe Gegner ----------
+  function applyMode() {
+    const atk = st.mode === 'atk';
+    $('heatSide').hidden = atk; $('atkSide').hidden = !atk; $('heatTools').hidden = atk;
+    document.body.classList.toggle('atk', atk);
+    document.querySelectorAll('#modeSeg button').forEach(b => { const on = b.dataset.mode === st.mode; b.classList.toggle('on', on); b.setAttribute('aria-selected', on); });
+    pending = null; hover = null; tip.style.display = 'none'; atkHit = atkLand = null; atkNum = '';
+    updateStep(); if (atk) updateAtkSide(); else updateSidebar();
+    updateUndoBtn(); resize(); kick();
+  }
+  $('modeSeg').addEventListener('click', e => {
+    const b = e.target.closest('[data-mode]'); if (!b || b.dataset.mode === st.mode) return;
+    st.mode = b.dataset.mode; save(); applyMode(); blur(b);
+  });
+
   // ---------- Spielerinnen ziehen ----------
   const MAX_PLAYERS = 6;
   const DEFAULT_SPOTS = [[1.2, 7.6], [4.5, 8.2], [7.8, 7.6], [1.4, 4.2], [7.6, 4.2], [4.5, 5.4]];
@@ -656,7 +965,7 @@
     const b = canvas.getBoundingClientRect();
     const inside = clientX >= b.left && clientX <= b.right && clientY >= b.top && clientY <= b.bottom;
     const mx = clamp(clientX - b.left, P_R + 2, W - P_R - 2), my = clamp(clientY - b.top, P_R + 2, H - P_R - 2);
-    const [x, y] = fromScreen((mx - ox) / S * N, (my - oy) / S * N);
+    const [x, y] = fromPx(mx, my);
     return { x, y, inside };
   }
   function playerAt(mx, my) {
@@ -680,19 +989,22 @@
     const b = canvas.getBoundingClientRect(), i = playerAt(e.clientX - b.left, e.clientY - b.top);
     if (i < 0) return;
     e.preventDefault(); try { canvas.setPointerCapture(e.pointerId); } catch (_) {}
-    drag = { i, id: e.pointerId, x: st.players[i].x, y: st.players[i].y, inside: true, moved: false };
+    drag = { i, id: e.pointerId, x: st.players[i].x, y: st.players[i].y, inside: true, moved: false, sx: e.clientX, sy: e.clientY };
     suppressClick = true; hover = null; tip.style.display = 'none'; canvas.style.cursor = 'grabbing'; kick();
   });
   canvas.addEventListener('pointermove', e => {
     if (!drag || drag.i < 0 || drag.id !== e.pointerId) return;
+    if (!drag.moved && Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy) < 8) return;   // kleines Zittern = Tipp
     const c = clientToCourt(e.clientX, e.clientY);
     drag.x = c.x; drag.y = c.y; drag.inside = c.inside; drag.moved = true; kick();
   });
   canvas.addEventListener('pointerup', e => {
     if (!drag || drag.i < 0 || drag.id !== e.pointerId) return;
-    if (!drag.inside) st.players.splice(drag.i, 1);
-    else if (drag.moved) st.players[drag.i] = { x: +drag.x.toFixed(2), y: +drag.y.toFixed(2) };
-    drag = null; canvas.style.cursor = ''; save(); updatePlayerBtns(); releaseClick(); kick();
+    const moved = drag.moved;
+    if (moved && !drag.inside) st.players.splice(drag.i, 1);
+    else if (moved) st.players[drag.i] = { x: +drag.x.toFixed(2), y: +drag.y.toFixed(2) };
+    drag = null; canvas.style.cursor = ''; save(); updatePlayerBtns(); kick();
+    if (moved) releaseClick(); else suppressClick = false;   // nur Tippen auf ein Symbol = normal eintragen
   });
   canvas.addEventListener('pointercancel', () => { if (drag && drag.i >= 0) { drag = null; canvas.style.cursor = ''; releaseClick(); kick(); } });
   // neues Symbol: Knopf antippen (Standardplatz) oder vom Knopf ins Feld ziehen
@@ -729,6 +1041,7 @@
       canvas.style.cursor = 'grab'; hover = null; tip.style.display = 'none'; kick(); return;
     }
     canvas.style.cursor = '';
+    if (st.mode === 'atk') { hover = null; tip.style.display = 'none'; return; }
     const p = eventToCourt(e);
     hover = p;
     if (!p) { tip.style.display = 'none'; kick(); return; }
@@ -743,6 +1056,7 @@
   canvas.addEventListener('mouseleave', () => { hover = null; tip.style.display = 'none'; kick(); });
   canvas.addEventListener('click', e => {
     if (suppressClick) { suppressClick = false; return; }
+    if (st.mode === 'atk') { atkTap(e); return; }
     const p = eventToCourt(e); if (!p) return;
     pending = null; updateStep(); addPoint(p.x, p.y, 'klick');
   });
@@ -754,7 +1068,7 @@
   $('showDots').addEventListener('change', e => { st.showDots = e.target.checked; save(); kick(); blur(e.target); });
   $('rotBtn').addEventListener('click', e => { st.rot = (st.rot + 1) % 4; save(); kick(); blur(e.currentTarget); });
   $('undoBtn').addEventListener('click', e => { undo(); blur(e.currentTarget); });
-  $('exportBtn').addEventListener('click', e => { if (!st.pts.length) { alert('Noch keine Einträge zum Exportieren.'); } else exportCsv(); blur(e.currentTarget); });
+  $('exportBtn').addEventListener('click', e => { if (!(st.mode === 'atk' ? st.atk : st.pts).length) { alert('Noch keine Einträge zum Exportieren.'); } else exportCsv(); blur(e.currentTarget); });
   $('importBtn').addEventListener('click', e => { $('fileIn').click(); blur(e.currentTarget); });
   $('fileIn').addEventListener('change', e => {
     const f = e.target.files[0]; if (!f) return;
@@ -762,6 +1076,11 @@
   });
   $('resetBtn').addEventListener('click', e => {
     blur(e.currentTarget);
+    if (st.mode === 'atk') {
+      if (!st.atk.length) return;
+      if (!confirm(`Alle ${st.atk.length} Gegner-Angriffe (Pfeile) löschen? Die Bälle in der Heatmap bleiben.\nDas lässt sich nicht rückgängig machen. Tipp: Vorher „Export CSV“ zum Sichern.`)) return;
+      st.atk = []; st.atkFilter = 'all'; atkCancel(); save(); buildViewSel(); updateAtkSide(); kick(); return;
+    }
     if (!st.pts.length) return;
     if (!confirm(`Alle ${st.pts.length} Einträge löschen? Das lässt sich nicht rückgängig machen.\nTipp: Vorher „Export CSV“ zum Sichern.`)) return;
     st.pts = []; st.satz = 1; st.view = 'all'; pending = null; save(); buildSatzSel(); buildViewSel(); updateStep(); refresh();
@@ -773,7 +1092,7 @@
   st.rot = 0;   // Netz beim Öffnen immer oben (Blick der Spielerinnen zum Gegner)
   $('showDots').checked = st.showDots;
   buildKeys(); buildSatzSel(); buildViewSel(); legend(); updateStep(); updatePlayerBtns();
-  resize(); refresh(false);
+  resize(); refresh(false); applyMode();
 
   // Offline-App (iPad: „Zum Home-Bildschirm“) – funktioniert nur, wenn die Seite über https geladen wurde
   if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {

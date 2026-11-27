@@ -1,6 +1,6 @@
 // Offline-Speicher für die Ball-Heatmap.
 // Bei jeder neuen Version VERSION erhöhen, dann holen sich die iPads die neue Fassung.
-const VERSION = 'svp-heatmap-4';
+const VERSION = 'svp-heatmap-7';
 const FILES = ['./', './index.html', './manifest.webmanifest', './logo.png', './icon-180.png', './icon-512.png'];
 
 self.addEventListener('install', e => {
